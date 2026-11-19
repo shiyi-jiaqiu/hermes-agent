@@ -57,15 +57,16 @@ class _TUISettingsEndpoint:
 
     def persist(self, settings):
         session = self.session
-        with _session_db(session) as db:
-            if db is None:
+        if not _ensure_session_db_row(session):
+            raise RuntimeError("Session database is unavailable")
+        with _session_db(session) as db, _persistence_for(db) as store:
+            if store is None:
                 raise RuntimeError("Session database is unavailable")
-            db.ensure_session(self.key, source=_session_source(session), model=self.read().model)
             payload = settings.persisted()
             if session.get("follow_profile_config"):
                 payload["follow_profile_config"] = True
                 payload["composer_override_profile"] = session.get("composer_override_profile")
-            db.update_runtime_settings(self.key, payload)
+            store.sessions.update_runtime_settings(self.key, payload)
 
     def publish(self, settings):
         import threading

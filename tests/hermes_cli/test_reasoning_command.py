@@ -72,12 +72,12 @@ class TestHandleReasoningCommand(unittest.TestCase):
         from hermes_cli.cli_commands_mixin import CLICommandsMixin
 
         stub = self._make_cli(reasoning_config={"enabled": True, "effort": "medium"})
-        from hermes_state import SessionDB
+        from persistence_assembly import open_persistence, profile_scope
         from pathlib import Path
         from tempfile import TemporaryDirectory
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        db = SessionDB(db_path=Path(directory.name) / "state.db")
+        db = open_persistence(profile_scope(home=Path(directory.name)))
         self.addCleanup(db.close)
         stub.session_id, stub._session_db = "settings", db
         stub._pending_one_turn_model_restore = None

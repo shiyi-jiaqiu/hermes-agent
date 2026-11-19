@@ -5,6 +5,8 @@ Without resolve_runtime_provider(), bare-slug models in config
 provider/base_url/api_key empty in AIAgent, causing HTTP 404.
 """
 
+from hermes_cli.runtime_settings import stored_settings
+from tests.fixtures.storage_read import session_row
 import os
 from unittest.mock import patch
 
@@ -68,9 +70,9 @@ def test_apply_model_switch_does_not_leak_process_env(tmp_path, monkeypatch, req
     }
     sess_a = {"agent": _FakeAgent(), "session_key": "k-A", "model_override": None}
 
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence, profile_scope
     from tests.tui_gateway.settings_helpers import bind_settings_session
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path))
     request.addfinalizer(db.close)
     bind_settings_session(monkeypatch, server, "sidB", sess_b, db)
     persisted_composer_profiles = []
@@ -104,9 +106,9 @@ def test_apply_model_switch_does_not_leak_process_env(tmp_path, monkeypatch, req
     assert sess_b["composer_override_profile"] == {"model": "minimax/m3", "provider": "minimax"}
     # The shared transaction writes route and composer provenance together.
     import json
-    persisted = json.loads(db.get_session("k-B")["model_config"])
+    persisted = json.loads(session_row(db, "k-B")["model_config"])
     assert persisted["composer_override_profile"] == {"model": "minimax/m3", "provider": "minimax"}
-    assert db.get_runtime_settings("k-B")["model"] == "zai/glm-5.1"
+    assert stored_settings(session_row(db, "k-B"))["model"] == "zai/glm-5.1"
     persist_runtime.assert_not_called()
     # Runtime construction is deferred until the next turn.
     assert sess_b["agent"] is None

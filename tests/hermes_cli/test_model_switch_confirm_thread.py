@@ -14,6 +14,8 @@ main thread, and without ``_app`` (tests / non-interactive) it stays
 synchronous.
 """
 
+from hermes_cli.runtime_settings import stored_settings
+from tests.fixtures.storage_read import session_row
 import threading
 from types import SimpleNamespace
 
@@ -74,8 +76,8 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def session_database(tmp_path, monkeypatch):
-    from hermes_state import SessionDB
-    db = SessionDB(db_path=tmp_path / "state.db")
+    from persistence_assembly import open_persistence, profile_scope
+    db = open_persistence(profile_scope(home=tmp_path))
     for key, value in {"session_id": "settings", "_session_db": db,
                        "reasoning_config": None, "service_tier": None}.items():
         monkeypatch.setattr(_StubCLI, key, value, raising=False)
@@ -169,7 +171,9 @@ def test_confirm_runs_off_main_thread_when_tui_present(monkeypatch):
     assert stub.model == "claude-sonnet-4.6"
     assert stub.provider == "anthropic"
     assert stub.agent is None
-    assert stub._session_db.get_runtime_settings("settings")["api_mode"] == "anthropic_messages"
+    from hermes_cli.runtime_settings import stored_settings
+    from tests.fixtures.storage_read import session_row
+    assert stored_settings(session_row(stub._session_db, "settings"))["api_mode"] == "anthropic_messages"
 
 
 def test_confirm_stays_synchronous_without_app(monkeypatch):

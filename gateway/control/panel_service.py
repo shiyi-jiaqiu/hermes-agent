@@ -331,8 +331,9 @@ class HermesPanelControlService:
     async def _session_rows(self, source, session_key):
         from hermes_cli.session_listing import query_session_listing
         current = await self.runner.async_session_store.get_or_create_session(source)
+        store = self.runner.persistence
         return await asyncio.to_thread(
-            query_session_listing, self.runner._session_db._db,
+            query_session_listing, store, persistence=store,
             source=source.platform.value, session_key=session_key,
             current_session_id=current.session_id, include_all_sources=False,
             include_unnamed=True, search_query=None, limit=50, exclude_sources=["tool"])

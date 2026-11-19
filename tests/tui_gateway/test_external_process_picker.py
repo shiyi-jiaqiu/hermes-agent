@@ -123,9 +123,9 @@ def test_native_picker_selection_preserves_process_runtime(picker_env, monkeypat
     save_config(load_config())  # materialize defaults before checking session-only writes
     config_before = (home / "config.yaml").read_bytes()
     session = {"agent": None, "running": False}
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence, profile_scope
     from tests.tui_gateway.settings_helpers import bind_settings_session
-    db = SessionDB(db_path=home / "state.db")
+    db = open_persistence(profile_scope(home=home))
     request.addfinalizer(db.close)
     bind_settings_session(monkeypatch, server, "process-picker", session, db)
     models = provider_model_ids(profile.name)

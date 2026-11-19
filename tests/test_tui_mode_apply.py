@@ -5,7 +5,9 @@ from unittest.mock import Mock
 import threading
 import pytest
 from tui_gateway import server
-from hermes_state import SessionDB
+from persistence_assembly import open_persistence, profile_scope
+from tests.fixtures.storage_read import session_row
+from hermes_cli.runtime_settings import stored_settings
 from hermes_cli.model_switch import ModelSwitchResult
 
 
@@ -27,12 +29,13 @@ def mode_rpc(monkeypatch, tmp_path):
     atomic_config_write(tmp_path / "config.yaml", cfg)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(server, "_hermes_home", tmp_path)
-    db = SessionDB(db_path=tmp_path / "state.db")
+    db = open_persistence(profile_scope(home=tmp_path))
     @contextmanager
     def database(session):
         yield db
     monkeypatch.setitem(server._sessions, sid, session)
     monkeypatch.setattr(server, "_session_db", database)
+    monkeypatch.setattr(server, "_get_db", lambda: db)
     monkeypatch.setattr(server, "_load_cfg", lambda: cfg)
     monkeypatch.setattr(server, "_load_service_tier", lambda: None)
     monkeypatch.setattr(server, "_emit", Mock())
@@ -48,13 +51,13 @@ def test_mode_rpc_persists_route_and_defers_client_construction(mode_rpc, comman
     response = server._methods["mode.apply"]("r", {"session_id": sid, "command": command})
     result = response["result"]
     assert result["applied"]
-    assert result["actual"] == db.get_runtime_settings(sid)
+    assert result["actual"] == stored_settings(session_row(db, sid))
     assert session["model_override"]["api_mode"] == "codex_responses"
     assert session["model_override"]["base_url"] == "https://cpa.test/v1"
     assert session["agent"] is None and session["lazy"]
     assert not session["agent_ready"].is_set()
     agent.release_clients.assert_called_once()
-    resumed = server._stored_session_runtime_overrides(db.get_session(sid))
+    resumed = server._stored_session_runtime_overrides(session_row(db, sid))
     assert resumed["model_override"]["api_mode"] == "codex_responses"
     assert resumed["reasoning_config_override"]["effort"] == "high"
 
@@ -64,7 +67,7 @@ def test_busy_rpc_never_changes_runtime_or_database(mode_rpc):
     session["running"] = True
     response = server._methods["mode.apply"]("r", {"session_id": sid, "command": "/quick"})
     assert not response["result"]["applied"]
-    assert session["agent"] is agent and db.get_session(sid) is None
+    assert session["agent"] is agent and session_row(db, sid) is None
     agent.release_clients.assert_not_called()
 
 
@@ -72,7 +75,7 @@ def test_live_tuning_slash_uses_current_session_route(mode_rpc):
     sid, session, agent, db = mode_rpc
     text = server._live_slash_command_output(sid, session, "reasoning", "high")
     assert "high" in text
-    actual = db.get_runtime_settings(sid)
+    actual = stored_settings(session_row(db, sid))
     assert actual["model"] == "old" and actual["provider"] == "old-provider"
     assert actual["reasoning"] == "high"
     assert session["agent"] is None

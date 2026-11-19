@@ -5,6 +5,8 @@ config.yaml) and scoped like the pick: a session pin by default, ``agent.reasoni
 ``--global``. The Ink TUI picker and the classic CLI both emit this exact shape.
 """
 
+from hermes_cli.runtime_settings import stored_settings
+from tests.fixtures.storage_read import session_row
 from types import SimpleNamespace
 
 import pytest
@@ -35,8 +37,8 @@ def _quiet_switch(monkeypatch, tmp_path):
         monkeypatch.setattr(server, name, lambda *a, **k: None)
     written = {}
     monkeypatch.setattr(server, "_write_config_key", lambda k, v: written.__setitem__(k, v))
-    from hermes_state import SessionDB
-    db = SessionDB(db_path=tmp_path / "state.db")
+    from persistence_assembly import open_persistence, profile_scope
+    db = open_persistence(profile_scope(home=tmp_path))
     monkeypatch.setattr(server, "_get_db", lambda: db)
     monkeypatch.setattr(server, "_emit", lambda *a, **k: None)
     monkeypatch.setattr(server, "_session_info", lambda *a, **k: {})
@@ -56,7 +58,7 @@ def test_reasoning_flag_survives_the_swap_and_pins_the_session(_quiet_switch, mo
     assert out["value"] == "new/model"
     assert agent.reasoning_config == {"enabled": True, "effort": "medium"}
     assert session["agent"] is None
-    assert db.get_runtime_settings("sid")["reasoning"] == "high"
+    assert stored_settings(session_row(db, "sid"))["reasoning"] == "high"
     assert session["create_reasoning_override"] == {"enabled": True, "effort": "high"}
     assert "agent.reasoning_effort" not in written
 
@@ -73,8 +75,8 @@ def test_reasoning_flag_with_global_writes_config_and_drops_the_pin(_quiet_switc
     assert session["agent"] is None
     assert written["agent.reasoning_effort"] == "none"
     assert session.get("create_reasoning_override") is None
-    assert db.get_runtime_settings("sid")["reasoning"] == "none"
-    assert db.get_runtime_settings("sid")["reasoning_inherited"] is True
+    assert stored_settings(session_row(db, "sid"))["reasoning"] == "none"
+    assert stored_settings(session_row(db, "sid"))["reasoning_inherited"] is True
 
     with pytest.raises(ValueError):
         server._apply_model_switch("sid", {"agent": _Agent()}, "new/model --reasoning turbo")

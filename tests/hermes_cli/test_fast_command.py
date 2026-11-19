@@ -56,12 +56,12 @@ class TestHandleFastCommand(unittest.TestCase):
     def test_normal_argument_clears_service_tier(self):
         cli_mod = _import_cli()
         stub = self._make_cli(service_tier="priority")
-        from hermes_state import SessionDB
+        from persistence_assembly import open_persistence, profile_scope
         from pathlib import Path
         from tempfile import TemporaryDirectory
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        db = SessionDB(db_path=Path(directory.name) / "state.db")
+        db = open_persistence(profile_scope(home=Path(directory.name)))
         self.addCleanup(db.close)
         stub.session_id, stub._session_db = "settings", db
         stub._pending_one_turn_model_restore = None
@@ -192,6 +192,8 @@ class TestAnthropicFastMode(unittest.TestCase):
         assert model_supports_fast_mode("claude-opus-5-5") is True
         assert model_supports_fast_mode("claude-opus-5.5") is True
         assert model_supports_fast_mode("anthropic/claude-opus-5.5") is True
+        assert model_supports_fast_mode("claude-mythos-5-2") is True
+        assert model_supports_fast_mode("anthropic/claude-mythos-5.2") is True
         # Dated snapshot ids resolve to their family
         assert model_supports_fast_mode("claude-opus-4-8-20260601") is True
 
@@ -218,6 +220,7 @@ class TestAnthropicFastMode(unittest.TestCase):
         assert model_supports_fast_mode("anthropic/claude-opus-5-fast") is False
         assert model_supports_fast_mode("claude-opus-5-6") is False
         assert model_supports_fast_mode("claude-fable-5") is False
+        assert model_supports_fast_mode("claude-mythos-5-1") is False
         assert model_supports_fast_mode("anthropic/claude-sonnet-4.6") is False
         assert model_supports_fast_mode("anthropic/claude-opus-4-7") is False
 

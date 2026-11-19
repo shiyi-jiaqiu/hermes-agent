@@ -10,7 +10,9 @@ from gateway.config import GatewayConfig, Platform
 from gateway.session import SessionStore, AsyncSessionStore, SessionSource
 from gateway.control.settings import apply_gateway_settings, GatewaySettingsEndpoint
 from hermes_cli.model_switch import ModelSwitchResult
-from hermes_cli.runtime_settings import RuntimeSettings, SettingsRequest
+from hermes_cli.runtime_settings import RuntimeSettings, SettingsRequest, stored_settings
+from tests.fixtures.storage_read import session_row
+from tests.fixtures.storage_holder import raw_holder
 
 
 @pytest.fixture
@@ -37,12 +39,12 @@ def runtime(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_sqlite_wait_keeps_loop_responsive_and_publish_stays_on_owner(runtime, monkeypatch):
     runner, source, cfg, entry = runtime
-    db = runner.session_store._db_for_key(entry.session_key)
-    db_path = db._conn.execute('PRAGMA database_list').fetchone()[2]
+    db = runner.session_store._persistence_for_key(entry.session_key)
+    db_path = raw_holder(db)._conn.execute('PRAGMA database_list').fetchone()[2]
     release, locked = threading.Event(), threading.Event()
     entered = asyncio.Event()
     loop = asyncio.get_running_loop()
-    original = db.update_runtime_settings
+    original = db.sessions.update_runtime_settings
     def lock_writer():
         with sqlite3.connect(db_path) as other:
             other.execute('BEGIN IMMEDIATE')
@@ -54,7 +56,7 @@ async def test_sqlite_wait_keeps_loop_responsive_and_publish_stays_on_owner(runt
         assert locked.wait(3)
         loop.call_soon_threadsafe(entered.set)
         return original(*args)
-    monkeypatch.setattr(db, 'update_runtime_settings', write)
+    monkeypatch.setattr(db.sessions, 'update_runtime_settings', write)
     publisher_thread = []
     publish = GatewaySettingsEndpoint.publish
     def publish_here(self, settings):
@@ -73,7 +75,7 @@ async def test_sqlite_wait_keeps_loop_responsive_and_publish_stays_on_owner(runt
         await asyncio.to_thread(holder.join)
     assert result.applied
     assert publisher_thread == [threading.get_ident()]
-    assert db.get_runtime_settings(entry.session_id)['model'] == 'new'
+    assert stored_settings(session_row(db, entry.session_id))['model'] == 'new'
 
 
 @pytest.mark.asyncio
@@ -102,7 +104,7 @@ async def test_cancelled_waiter_keeps_commit_owner_and_fences_turn_and_session_c
         raise BoundaryReached
     runner._invalidate_session_run_generation = reached
     runner._release_running_agent_state = reached
-    runner._session_db = object()
+    monkeypatch.setattr('gateway.session_route_recovery.conversation_head', AsyncMock(return_value=(None, None, 'saved')))
     runner._resolve_resume_target = AsyncMock(return_value=('saved', 'saved'))
     runner._resume_access_denied_reply = AsyncMock(return_value=None)
     handler = runner._handle_reset_command if command == '/new' else runner._handle_resume_command
@@ -143,5 +145,5 @@ async def test_session_changed_during_resolution_rejects_candidate(runtime):
         release.set()
     result = await operation
     assert not result.applied and 'Session changed' in result.error
-    assert runner.session_store._db_for_key(entry.session_key).get_runtime_settings(old_id) is None
+    assert stored_settings(session_row(runner.session_store._persistence_for_key(entry.session_key), old_id)) is None
     assert replacement.session_id != old_id

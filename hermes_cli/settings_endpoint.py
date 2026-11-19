@@ -32,10 +32,13 @@ class CLISettingsEndpoint:
         if gateway_store(cli) is not None:
             raise ValueError("Gateway settings must be committed by the session owner")
         if cli._session_db is None:
-            from hermes_state import SessionDB
-            cli._session_db = SessionDB()
-        cli._session_db.ensure_session(self.session_id, source="cli", model=cli.model)
-        cli._session_db.update_runtime_settings(self.session_id, settings.persisted())
+            from persistence_assembly import open_persistence, profile_scope
+            cli._session_db = open_persistence(profile_scope())
+        from persistence.conversation.sessions import NewSession
+        store = cli._session_db
+        if store.sessions.get(self.session_id) is None:
+            store.sessions.create(NewSession(session_id=self.session_id, source="cli", model=cli.model))
+        store.sessions.update_runtime_settings(self.session_id, settings.persisted())
 
     def publish(self, settings):
         cli = self.cli

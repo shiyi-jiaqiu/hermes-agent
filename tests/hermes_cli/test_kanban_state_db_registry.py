@@ -32,14 +32,16 @@ def test_legacy_retag_does_not_close_a_second_writer_or_lose_wal_generation(tmp_
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
     from hermes_cli import kanban_db_dispatch as dispatch
-    from hermes_state_registry import acquire, close_all
+    from persistence_assembly import open_persistence, profile_scope
+    from persistence.conversation.messages import NewMessage
+    from tests.fixtures.storage_seed import seed_session
 
     dispatch._retagged_workspace_roots.clear()
     db_path = tmp_path / "state.db"
     workspaces = tmp_path / "kanban" / "workspaces"
-    db = acquire(db_path)
+    db = open_persistence(profile_scope(home=tmp_path))
     try:
-        db.create_session("legacy", source="cli", cwd=str(workspaces / "task"))
+        seed_session(db, "legacy", source="cli", cwd=str(workspaces / "task"))
         wal_path = Path(str(db_path) + "-wal")
         wal_identity = (wal_path.stat().st_dev, wal_path.stat().st_ino)
         before = _posix_locks_on(db_path)
@@ -55,7 +57,7 @@ def test_legacy_retag_does_not_close_a_second_writer_or_lose_wal_generation(tmp_
         )
         assert wal_path.exists()
         assert (wal_path.stat().st_dev, wal_path.stat().st_ino) == wal_identity
-        db.append_message("legacy", role="user", content="post-housekeeping")
+        db.messages.append("legacy", NewMessage(role="user", content="post-housekeeping"))
     finally:
-        close_all()
+        db.close()
         dispatch._retagged_workspace_roots.clear()

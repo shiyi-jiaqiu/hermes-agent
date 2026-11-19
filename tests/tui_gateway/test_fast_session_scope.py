@@ -20,6 +20,9 @@ Contract under test:
 
 from __future__ import annotations
 
+from hermes_cli.runtime_settings import stored_settings
+from tests.fixtures.storage_read import session_row
+
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -33,8 +36,8 @@ from tests.tui_gateway.settings_helpers import bind_settings_session
 
 @pytest.fixture
 def settings_db(tmp_path):
-    from hermes_state import SessionDB
-    db = SessionDB(db_path=tmp_path / "state.db")
+    from persistence_assembly import open_persistence, profile_scope
+    db = open_persistence(profile_scope(home=tmp_path))
     yield db
     db.close()
 
@@ -73,7 +76,7 @@ class TestConfigSetFastSessionScope:
         assert resp["result"]["value"] == "fast"
         assert agent.service_tier is None
         assert session["agent"] is None  # deferred build, not a live-agent mutation
-        assert settings_db.get_runtime_settings("k1")["service_tier"] == "priority"
+        assert stored_settings(session_row(settings_db, "k1"))["service_tier"] == "priority"
         assert session["create_service_tier_override"] == "priority"
         write_key.assert_not_called()
 

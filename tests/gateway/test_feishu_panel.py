@@ -313,6 +313,27 @@ async def test_panel_reads_channel_route_platform_display_and_route_capabilities
 
 
 @pytest.mark.asyncio
+async def test_panel_session_listing_uses_profile_persistence(tmp_path, monkeypatch):
+    from gateway.config import GatewayConfig
+    from gateway.session import SessionStore, AsyncSessionStore
+    from tests.fixtures.storage_seed import seed_session
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    sessions = SessionStore(tmp_path / "sessions", GatewayConfig())
+    current = sessions.get_or_create_session(SOURCE)
+    store = sessions._persistence_for_key(current.session_key)
+    seed_session(store, "saved", source="feishu", title="Saved chat", session_key=current.session_key)
+    runner = SimpleNamespace(persistence=store, _session_db=store, async_session_store=AsyncSessionStore(sessions))
+    service = HermesPanelControlService(runner)
+    try:
+        rows = await service._session_rows(SOURCE, current.session_key)
+        assert [row["id"] for row in rows] == ["saved"]
+    finally:
+        await service.close()
+        sessions.close_all_db_handles()
+
+
+@pytest.mark.asyncio
 async def test_catalog_refresh_and_expiry_preserve_singleflight(tmp_path, monkeypatch):
     runner = SimpleNamespace(_resolve_profile_home_for_source=lambda source: tmp_path)
     service = HermesPanelControlService(runner)

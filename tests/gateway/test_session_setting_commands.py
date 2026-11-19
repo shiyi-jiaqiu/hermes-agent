@@ -80,7 +80,7 @@ def _run(tmp_path, steps, extra_config=None):
 @pytest.mark.platforms("linux")
 def test_mode_alias_commits_model_reasoning_and_normal_tier_in_one_receipt(tmp_path):
     import sqlite3
-    from hermes_state_local import POLICY_PREFIX
+    from tests.fixtures.storage_holder import policy_key
     steps = [("prior tier", "config.set", {"key": "service_tier", "value": "cold"}),
              _exec("mode", "quick"), ("info", "session.info", {}),
              _get("reasoning", "reasoning"), _get("fast", "fast")]
@@ -88,12 +88,12 @@ def test_mode_alias_commits_model_reasoning_and_normal_tier_in_one_receipt(tmp_p
         "agent": {"reasoning_effort": "low", "service_tier": "auto"},
         "mode_presets": {"quick": {"model": "mode-selected", "reasoning": "high"}},
     })
-    assert "Settings saved for the next turn" in out["mode"], out
+    assert "Settings saved for the next turn" in out["mode"], (out, (home / "restart.log").read_text(encoding="utf-8"))
     assert (out["info"]["model"], out["reasoning"]["value"], out["fast"]["value"]) == (
         "mode-selected", "high", "normal")
     with sqlite3.connect(home / "state.db") as db:
         policy = json.loads(db.execute("SELECT value FROM state_meta WHERE key=?",
-                                      (POLICY_PREFIX + out["sid"],)).fetchone()[0])["policy"]
+                                      (policy_key(out["sid"]),)).fetchone()[0])["policy"]
         receipts = [json.loads(row[0]) for row in db.execute(
             "SELECT value FROM state_meta WHERE key GLOB 'gateway.mutation.v1.*'")]
     frozen = json.loads(policy["config_json"])

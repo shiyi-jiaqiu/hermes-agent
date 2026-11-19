@@ -248,7 +248,7 @@ def stored_settings(row: dict | None) -> dict | None:
         raw = json.loads(raw)
     if not isinstance(raw, dict) or not raw.get("settings_override"):
         return None
-    model = (row or {}).get("model") or raw.get("model") or ""
+    model = raw.get("model") or (row or {}).get("model") or ""
     base_url = raw.get("base_url") or ""
     provider = durable_provider_identity(
         raw.get("provider") or "", base_url=base_url, model=model)

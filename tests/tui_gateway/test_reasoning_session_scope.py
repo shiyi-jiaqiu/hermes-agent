@@ -20,6 +20,9 @@ Covers the "desktop reverts thinking to medium after one turn" report:
 
 from __future__ import annotations
 
+from hermes_cli.runtime_settings import stored_settings
+from tests.fixtures.storage_read import session_row
+
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -79,9 +82,9 @@ class TestConfigSetReasoningSessionScope:
     def test_session_scoped_set_skips_global_write(self, tmp_path) -> None:
         agent = _agent(None)
         import threading
-        from hermes_state import SessionDB
+        from persistence_assembly import open_persistence, profile_scope
         from contextlib import contextmanager
-        db = SessionDB(db_path=tmp_path / "state.db")
+        db = open_persistence(profile_scope(home=tmp_path))
         @contextmanager
         def database(session):
             yield db
@@ -89,6 +92,7 @@ class TestConfigSetReasoningSessionScope:
         with patch.dict(server._sessions, {"s1": session}, clear=False), \
                 patch.object(server, "_write_config_key") as write_key, \
                 patch.object(server, "_session_db", database), \
+                patch.object(server, "_get_db", lambda: db), \
                 patch.object(server, "_emit"):
             resp = self._dispatch(
                 {"key": "reasoning", "session_id": "s1", "value": "none"}
@@ -96,7 +100,7 @@ class TestConfigSetReasoningSessionScope:
         assert resp["result"]["value"] == "none"
         assert session["create_reasoning_override"] == {"enabled": False}
         assert session["agent"] is None
-        assert db.get_runtime_settings("k1")["reasoning"] == "none"
+        assert stored_settings(session_row(db, "k1"))["reasoning"] == "none"
         db.close()
         write_key.assert_not_called()
 
@@ -140,9 +144,9 @@ class TestSessionNoneReachesDeepSeekWire:
         assert info["reasoning_effort"] == "none"
 
     def test_config_set_none_on_lazy_session_pins_disabled_override(self, monkeypatch, tmp_path) -> None:
-        from hermes_state import SessionDB
+        from persistence_assembly import open_persistence, profile_scope
         from tests.tui_gateway.settings_helpers import bind_settings_session
-        db = SessionDB(db_path=tmp_path / "state.db")
+        db = open_persistence(profile_scope(home=tmp_path))
         session = {"session_key": "k-lazy", "agent": None,
                    "model_override": {"model": "deepseek-v4.1-flash", "provider": "deepseek"}}
         bind_settings_session(monkeypatch, server, "s-lazy", session, db)
@@ -153,7 +157,7 @@ class TestSessionNoneReachesDeepSeekWire:
                 )
             assert resp["result"]["value"] == "none"
             assert session["create_reasoning_override"] == {"enabled": False}
-            assert db.get_runtime_settings("k-lazy")["reasoning"] == "none"
+            assert stored_settings(session_row(db, "k-lazy"))["reasoning"] == "none"
             write_key.assert_not_called()
             kw = server._deferred_build_agent_kwargs(session, session_db=None)
             assert kw["reasoning_config_override"] == {"enabled": False}
