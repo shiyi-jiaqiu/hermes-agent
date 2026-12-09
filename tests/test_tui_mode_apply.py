@@ -72,7 +72,7 @@ def test_busy_rpc_never_changes_runtime_or_database(mode_rpc):
 
 
 def test_live_tuning_slash_uses_current_session_route(mode_rpc):
-    sid, session, agent, db = mode_rpc
+    sid, session, _agent, db = mode_rpc
     text = server._live_slash_command_output(sid, session, "reasoning", "high")
     assert "high" in text
     actual = stored_settings(session_row(db, sid))

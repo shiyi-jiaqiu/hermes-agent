@@ -9,7 +9,7 @@ import argparse
 from copy import deepcopy
 from pathlib import Path
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import hermes_yaml as yaml
 
@@ -41,7 +41,7 @@ def main():
     parser.add_argument("--config", type=Path, default=Path.home() / ".hermes" / "config.yaml")
     parser.add_argument("--apply", action="store_true", help="write the migration (default: show changed key names)")
     args = parser.parse_args()
-    raw = yaml.safe_load(args.config.read_text()) or {}
+    raw = yaml.safe_load(args.config.read_text(encoding="utf-8-sig")) or {}
     if not isinstance(raw, dict):
         raise ValueError("config.yaml must contain a mapping")
     updated, changes = migrate(raw)
@@ -51,7 +51,7 @@ def main():
     print("\n".join(changes))
     if args.apply:
         from hermes_cli.config import atomic_config_write
-        backup = args.config.with_name(args.config.name + ".before-feishu-refactor-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
+        backup = args.config.with_name(args.config.name + ".before-feishu-refactor-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ"))
         shutil.copy2(args.config, backup)
         atomic_config_write(args.config, updated)
         print(f"Saved; backup: {backup}")

@@ -22,7 +22,7 @@ def runtime(tmp_path, monkeypatch):
     monkeypatch.setattr('gateway.run._load_gateway_config', lambda **kw: cfg)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
-    source = SessionSource(Platform.FEISHU, 'chat', user_id='owner', chat_type='dm')
+    source = SessionSource(Platform.TELEGRAM, 'chat', user_id='owner', chat_type='dm')
     entry = store.get_or_create_session(source)
     runner = object.__new__(GatewayRunner)
     runner.config = GatewayConfig()

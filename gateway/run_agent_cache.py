@@ -158,7 +158,7 @@ class GatewayAgentCacheMixin:
 
     def _load_session_model_override(self, session_key: str):
         """Read durable state and resolve credentials without publishing runner state."""
-        from gateway.run import _resolve_runtime_agent_kwargs_for_provider
+        from gateway.run_turn_prepare import resolve_override_runtime_kwargs
         store = getattr(self, "session_store", None)
         if store is None:
             return None
@@ -192,8 +192,7 @@ class GatewayAgentCacheMixin:
             # since the switch) keep the credential-less override — _resolve_session_agent_runtime
             # retries the resolution for that provider on each turn (default route + notice meanwhile).
             try:
-                runtime = _resolve_runtime_agent_kwargs_for_provider(
-                    provider, base_url=override.get("base_url"), target_model=override.get("model") or None)
+                runtime = resolve_override_runtime_kwargs(provider, persisted.get("model"), override.get("base_url"))
                 for k in ("api_key", "api_mode", "credential_pool", "requested_provider", "max_tokens"):
                     if k != "api_mode" or not override.get(k):
                         override[k] = runtime.get(k)
@@ -252,7 +251,7 @@ class GatewayAgentCacheMixin:
             and override.get("provider")
         ):
             runtime_kwargs["credential_pool"] = _credential_pool_for_provider(
-                override.get("provider"), base_url=override.get("base_url"), model=model)
+                override.get("provider"), model, base_url=override.get("base_url"))
         return model, runtime_kwargs
 
     def _snapshot_session_model_override(self, session_key: str) -> dict:
@@ -475,7 +474,7 @@ class GatewayAgentCacheMixin:
             state.persistent.approvals = None
             state.persistent.update_prompt_pending = False
         for mod, attr, what in (
-            ("tools.slash_confirm", "clear", "slash-confirm"), ("tools.approval", "clear_session", "approval"),
+            ("approval.slash_confirm", "clear", "slash-confirm"), ("approval.gate", "clear_session", "approval"),
         ):
             try:
                 clear = getattr(importlib.import_module(mod), attr)
@@ -597,7 +596,7 @@ class GatewayAgentCacheMixin:
         # The turn's hard interrupt reaches only its in-turn children; background delegations were
         # detached at dispatch and would otherwise run to completion and wake the session later.
         # Each interrupted unit still returns as a completion (status=interrupted, partial output).
-        from tools.async_delegation import interrupt_for_session
+        from agent.subagents.background import interrupt_for_session
         interrupt_for_session(
             session_key=session_key, reason=invalidation_reason,
             parent_session_id=str(getattr(running_agent, "session_id", "") or ""))
@@ -705,7 +704,7 @@ class GatewayAgentCacheMixin:
         if source.platform != Platform.DISCORD:
             return None
         adapter = self._delivery_adapter_for(source)
-        guild_id = self._get_guild_id(event)
+        guild_id = self._voice_call_guild_for(event, source, adapter)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
         if not (guild_id and adapter and hasattr(adapter, "get_voice_channel_context")):
             return None
         try:

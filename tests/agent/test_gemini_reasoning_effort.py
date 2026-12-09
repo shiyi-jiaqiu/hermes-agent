@@ -2,8 +2,8 @@
 
 from agent.reasoning_effort import gemini_supported_efforts
 from agent.transports import get_transport
-import agent.transports.chat_completions  # noqa: F401
-import agent.transports.codex  # noqa: F401
+import agent.transports.chat_completions
+import agent.transports.codex
 
 
 def _codex_kwargs(model: str, effort: str | None = None, **params):
